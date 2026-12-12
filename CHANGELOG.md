@@ -3,6 +3,10 @@ Changelog
 
 ## NEXT
 ***
+**🔧️ Fixes**
+* Fix false `SyntaxError` (reported by flake8 as `E999`) on valid code ([#87](https://github.com/robsdedude/flake8-picky-parentheses/pull/87)).  
+  The plugin failed on `try` statements with the body on the same line, e.g., `try: foo()`,
+  and on lines starting with `case` used as a name, e.g., `case = Case()`.
 
 
 ## 0.6.2

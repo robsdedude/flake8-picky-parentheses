@@ -1442,6 +1442,19 @@ finally:
         assert no_lint(lints)
 
 
+@pytest.mark.parametrize("body", ("foo()", "a = (1)", "foo((1))"))
+@pytest.mark.parametrize("handler", ("except E: pass", "finally: pass"))
+def test_try_with_body_on_same_line(plugin, body, handler):
+    s = f"""try: {body}
+{handler}
+"""
+    lints = plugin(s)
+    if "(1)" in body:
+        assert lint_codes(lints, ["PAR001"])
+    else:
+        assert no_lint(lints)
+
+
 @pytest.mark.parametrize(
     "except_",
     tuple(
@@ -1555,6 +1568,39 @@ def test_match_2_case(plugin):
         ...
 """
     assert no_lint(plugin(s))
+
+
+@pytest.mark.parametrize(("s", "problems"), (
+    ("case = Case()\n", 0),
+    ("case.run(1)\n", 0),
+    ("case(1)\n", 0),
+    ("case = Case((1))\n", 1),
+    ("case[(1)] = 2\n", 1),
+    ("case = Case(\n    1,\n)\n", 0),
+))
+def test_case_as_name(plugin, s, problems):
+    lints = plugin(s)
+    if problems:
+        assert lint_codes(lints, ["PAR001"] * problems)
+    else:
+        assert no_lint(lints)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 10), reason="Python 3.10+ only")
+@pytest.mark.parametrize(("case_", "problems"), (
+    ("case [(a, b)]: c", 0),
+    ("case [((a))]: c", 1),
+    ("case (1): foo((2))", 2),
+))
+def test_case_clause_with_body_on_same_line(plugin, case_, problems):
+    s = f"""match foo:
+    {case_}
+"""
+    lints = plugin(s)
+    if problems:
+        assert lint_codes(lints, ["PAR001"] * problems)
+    else:
+        assert no_lint(lints)
 
 
 def test_multi_line_keyword_in_call(plugin):

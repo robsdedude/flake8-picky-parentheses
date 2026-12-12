@@ -65,6 +65,11 @@ AST_FIX_SPECIAL_BODIES = {
     "match": "\n    case _:\n        pass",
 }
 
+AST_FIX_SUFFIXES = {
+    # also needed when the body is on the same line, e.g. `try: foo()`
+    "try": "\nfinally:\n    pass",
+}
+
 IGNORED_TYPES_FOR_PARENS = {
     tokenize.NL,
     tokenize.COMMENT,
@@ -74,6 +79,22 @@ LOGICAL_LINE_STRIPPED_TYPES = {
     tokenize.NEWLINE, tokenize.NL, tokenize.COMMENT,
     tokenize.INDENT, tokenize.DEDENT, tokenize.ENDMARKER
 }
+
+
+def _parses(source: str) -> bool:
+    try:
+        ast.parse(source)
+    except (ValueError, SyntaxError):
+        return False
+    return True
+
+
+def _is_case_clause(line: str) -> bool:
+    # `case` is a soft keyword: in `case = Case()` it's a plain name
+    if not _parses(line):
+        return True
+    indented = "\n".join("    " + s for s in line.split("\n"))
+    return _parses("match _:\n" + indented)
 
 
 class LogicalLine:
@@ -254,7 +275,13 @@ class PluginRedundantParentheses:
         needs_body = logical_line.line.rstrip().endswith(":")
         is_decorator = logical_line.line.lstrip().startswith("@")
         ast_fix_prefix = AST_FIX_PREFIXES.get(tokens[0].string)
-        if not (needs_body or is_decorator or ast_fix_prefix):
+        if tokens[0].string == "case" and not _is_case_clause(
+            logical_line.line
+        ):
+            ast_fix_prefix = None
+        ast_fix_suffix = AST_FIX_SUFFIXES.get(tokens[0].string)
+        if not (needs_body or is_decorator or ast_fix_prefix
+                or ast_fix_suffix):
             return logical_line
 
         line = logical_line.line
@@ -266,6 +293,8 @@ class PluginRedundantParentheses:
         if needs_body:
             keyword = line.strip().split()[0]
             line += AST_FIX_SPECIAL_BODIES.get(keyword, "\n    pass")
+        if ast_fix_suffix:
+            line += ast_fix_suffix
         if ast_fix_prefix:
             extra_indent = ast_fix_prefix.rsplit("\n", 1)[-1]
             if extra_indent:
